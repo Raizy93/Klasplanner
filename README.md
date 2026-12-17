@@ -19,7 +19,9 @@ Werknaam · bedoeld voor [MeesterDanny.com](https://meesterdanny.com).
 - **Sociogram** – per leerling invoeren met wie hij/zij graag of liever niet samenwerkt en speelt (of snel via een
   matrix). Overzicht van wie opvalt (populair, afgewezen, genegeerd, controversieel), wederzijdse en tegengestelde
   keuzes en hechte groepjes. Kies per vraag een doel (bestaande relaties bekrachtigen of nieuwe laten ontstaan) en
-  neem de voorgestelde regels over. Standaard afgeschermd, en nooit zichtbaar in de PNG/PDF-export.
+  neem de voorgestelde regels over. Antwoorden kun je laten invullen via Google Forms en daarna
+  importeren (de tool koppelt de namen automatisch). Met "Nieuwe afname starten" begin je voor een nieuwe periode met lege formulieren;
+  eerdere afnames blijven bewaard en kun je terugkijken. Standaard afgeschermd, en nooit zichtbaar in de PNG/PDF-export.
 - **Indelen** – een echte constraint solver (backtracking + forward checking + matching-controle + local search),
   draait in een Web Worker met tijdslimiet. Resultaatkaart met controleerbare scores, "Nieuwe indeling",
   "Vorige indeling" en "Huidige indeling bewaren".

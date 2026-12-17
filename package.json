@@ -12,6 +12,7 @@
     "typecheck": "tsc --noEmit -p ."
   },
   "dependencies": {
+    "fflate": "^0.8.4",
     "immer": "^11.1.21",
     "jspdf": "^4.2.1",
     "konva": "^10.9.0",

@@ -141,12 +141,26 @@ export interface SocioResponse {
 /** Doel bij het maken van groepjes: niets, bestaande relaties bekrachtigen of nieuwe laten ontstaan. */
 export type SocioGoal = 'none' | 'reinforce' | 'build';
 
+/** Een eerdere, afgesloten afname van het sociogram (alleen nog te bekijken). */
+export interface SociogramRound {
+  id: ID;
+  /** Naam van de afname, bijv. "Periode 1". */
+  name: string;
+  date?: string;
+  responses: Record<ID, SocioResponse>;
+  archivedAt: number;
+}
+
 export interface Sociogram {
   /** Sleutel = leerling die het formulier heeft ingevuld. Ontbreekt de sleutel, dan is er (nog) niets ingevoerd. */
   responses: Record<ID, SocioResponse>;
+  /** Naam van de huidige afname, bijv. "Periode 2". */
+  name?: string;
   /** Afnamedatum (JJJJ-MM-DD). */
   date?: string;
   goals: Record<SocioDimension, SocioGoal>;
+  /** Eerdere afnames, nieuwste eerst. */
+  archive: SociogramRound[];
 }
 
 /** Huidige indeling: zitplaats-ID → leerling-ID. Vastgezette leerlingen in `locked`. */

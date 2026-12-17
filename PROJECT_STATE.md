@@ -84,7 +84,7 @@ insluitbaar via iframe op MeesterDanny.com. Geen backend, geen accounts, geen ex
 - **Canvas** (`components/canvas`): modus "Lokaal bewerken" (tabblad Lokaal) vs. "Leerlingen plaatsen" (overige
   tabbladen) voorkomt onbedoeld verschuiven van tafels tijdens het indelen.
 
-## Tests (`npm test`, 79 tests)
+## Tests (`npm test`, 98 tests)
 
 - `tests/room.test.ts` – tafels toevoegen/verwijderen, groepjes (sjablonen), koppelen/losmaken, fysiek ≠ administratief,
   tafel uit groep verwijderen, groep verplaatsen/draaien behoudt relaties, dupliceren, naast/tegenover (ook gedraaid,
@@ -118,6 +118,17 @@ naam slepen (wisselen), koppelen via UI, PNG-render zonder namen, PDF-opbouw.
   vastgepakte node kon opslaan → tekening en gegevens liepen uiteen (groepje "door elkaar"). Oplossing in
   `ClassroomCanvas.tsx`: transformer losgekoppeld tijdens slepen, alleen de vastgepakte node rondt af, en een
   vangnet-effect zet na iedere lokaalwijziging alle nodes exact op de opgeslagen positie.
+- **17-12-2026 – Google Forms-import** (`services/sociogram/formImport.ts`, `components/sociogram/FormImportDialog.tsx`).
+  Stap 1 geeft de vijf vragen + namenlijst (dubbele namen krijgen "(2)") om te plakken; stap 2 leest .csv, de .zip
+  van Google Forms (fflate, dynamisch geladen) of geplakte tabel (tab/komma/puntkomma). Kolommen worden herkend op
+  vraagtekst en zijn handmatig aan te passen. Namen: exact (hoofdletters/accenten genegeerd), anders voorstel bij
+  kleine spelfout (Levenshtein ≤ 1/2, alleen als eenduidig); onbekend = negeren tenzij gekoppeld. Laatste inzending per
+  kind telt; zelfkeuzes en graag+liever-niet bij dezelfde vraag worden genegeerd. Aanvullen of als nieuwe afname;
+  bij aanvullen blijven vragen die niet in het bestand staan ongemoeid. Gegevens gaan via Google (schoolaccount).
+- **17-12-2026 – Meerdere afnames.** "Nieuwe afname starten" zet de huidige antwoorden in `sociogram.archive`
+  (`SociogramRound`: naam, datum, antwoorden) en begint leeg; doelen blijven staan; sociogramregels optioneel verwijderd.
+  Eerdere afnames zijn alleen-lezen te bekijken (`socioRoundId` in de store, `roundView()` hergebruikt de analyse).
+  Oude bestanden zonder archief blijven geldig (validatie vult `archive: []`).
 - **21-10-2026 – Sociogram** toegevoegd (nieuw tabblad, overzicht, matrix, regelvoorstellen).
 - **21-10-2026** – `start-klassenplanner.bat` + snelkoppeling; project gekoppeld aan github.com/Raizy93/Klasplanner.
 

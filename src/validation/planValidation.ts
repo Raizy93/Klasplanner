@@ -13,6 +13,7 @@ import type {
   SavedArrangement,
   SocioGoal,
   Sociogram,
+  SociogramRound,
   Seat,
   Student,
 } from '../models/types';
@@ -177,22 +178,38 @@ function parseRule(v: unknown): Rule {
 const GOALS: SocioGoal[] = ['none', 'reinforce', 'build'];
 const idList = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : []);
 
-function parseSociogram(v: unknown, studentIds: Set<string>): Sociogram {
-  if (!isObj(v)) return emptySociogram();
+const validDate = (d: unknown): d is string => typeof d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d);
+
+function parseResponses(v: unknown): Sociogram['responses'] {
   const responses: Sociogram['responses'] = {};
-  if (isObj(v.responses)) {
-    for (const [id, r] of Object.entries(v.responses)) {
+  if (isObj(v)) {
+    for (const [id, r] of Object.entries(v)) {
       if (!isObj(r)) continue;
       responses[id] = { workPos: idList(r.workPos), workNeg: idList(r.workNeg), playPos: idList(r.playPos), playNeg: idList(r.playNeg) };
     }
   }
+  return responses;
+}
+
+function parseSociogram(v: unknown, studentIds: Set<string>): Sociogram {
+  if (!isObj(v)) return emptySociogram();
+  const responses = parseResponses(v.responses);
+  const archive: SociogramRound[] = (Array.isArray(v.archive) ? v.archive : []).filter(isObj).map((r, i) => ({
+    id: typeof r.id === 'string' && r.id ? r.id.slice(0, 100) : `round_${i}`,
+    name: typeof r.name === 'string' && r.name.trim() ? r.name.slice(0, 60) : `Afname ${i + 1}`,
+    ...(validDate(r.date) ? { date: r.date } : {}),
+    responses: parseResponses(r.responses),
+    archivedAt: num(r.archivedAt, 'archivedAt', Date.now()),
+  }));
   const goals = isObj(v.goals) ? v.goals : {};
   const goal = (g: unknown): SocioGoal => (GOALS.includes(g as SocioGoal) ? (g as SocioGoal) : 'none');
   return sanitizeSociogram(
     {
       responses,
-      ...(typeof v.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v.date) ? { date: v.date } : {}),
+      ...(typeof v.name === 'string' && v.name.trim() ? { name: v.name.slice(0, 60) } : {}),
+      ...(validDate(v.date) ? { date: v.date } : {}),
       goals: { work: goal(goals.work), play: goal(goals.play) },
+      archive,
     },
     studentIds,
   );

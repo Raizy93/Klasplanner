@@ -1,4 +1,4 @@
-import { ArrowUpDown, Grid3x3, Map as MapIcon, Table2 } from 'lucide-react';
+import { ArrowUpDown, Grid3x3, History, Map as MapIcon, Table2 } from 'lucide-react';
 import { useMemo, useState, type ReactNode } from 'react';
 import type { ID, Plan } from '../../models/types';
 import {
@@ -9,10 +9,12 @@ import {
   type SocioStatus,
   type SocioStudentStats,
 } from '../../services/sociogram/analysis';
-import { choiceOf, nextChoice, setChoice } from '../../services/sociogram/sociogramOps';
+import { choiceOf, currentRoundName, nextChoice, roundView, setChoice } from '../../services/sociogram/sociogramOps';
 import { activePlan, useAppStore, type SocioView } from '../../store/appStore';
 import { Card, Notice } from '../ui/primitives';
 import { DimensionSwitch, Down, HideButton, PairRuleMenu, PrivacyGate, StatusBadge, Up, useStudentName } from './shared';
+
+type SocioPlan = Pick<Plan, 'students' | 'sociogram'>;
 
 function NameChip({ id, onClick }: { id: ID; onClick?: () => void }) {
   const name = useStudentName();
@@ -40,6 +42,7 @@ function PairList({
   reason: string;
   tone: 'green' | 'red' | 'amber' | 'slate';
 }) {
+  const readOnly = useAppStore((s) => s.socioRoundId !== null);
   const border = { green: 'border-t-green-400', red: 'border-t-red-400', amber: 'border-t-amber-400', slate: 'border-t-slate-300' }[tone];
   return (
     <section className={`rounded-xl border border-t-4 border-slate-200 bg-white p-3 ${border}`}>
@@ -54,7 +57,7 @@ function PairList({
           {pairs.map((p) => (
             <li key={`${p.a}-${p.b}`} className="flex items-center gap-1 rounded px-1 text-[13px] text-slate-800 hover:bg-slate-50">
               <span className="flex flex-1 items-center gap-1">{render(p.a, p.b)}</span>
-              <PairRuleMenu a={p.a} b={p.b} dimension={dimension} reason={reason} />
+              {!readOnly && <PairRuleMenu a={p.a} b={p.b} dimension={dimension} reason={reason} />}
             </li>
           ))}
         </ul>
@@ -66,7 +69,7 @@ function PairList({
 type SortKey = 'name' | 'posIn' | 'negIn' | 'posOut' | 'negOut' | 'mutualPos' | 'status';
 const STATUS_ORDER: Record<SocioStatus, number> = { rejected: 0, neglected: 1, controversial: 2, popular: 3, average: 4 };
 
-function StudentTable({ an, plan }: { an: SocioAnalysis; plan: Plan }) {
+function StudentTable({ an, plan }: { an: SocioAnalysis; plan: SocioPlan }) {
   const name = useStudentName();
   const setSocio = useAppStore((s) => s.setSocio);
   const [sort, setSort] = useState<{ key: SortKey; desc: boolean }>({ key: 'name', desc: false });
@@ -130,7 +133,7 @@ function StudentTable({ an, plan }: { an: SocioAnalysis; plan: Plan }) {
   );
 }
 
-function Overview({ plan }: { plan: Plan }) {
+function Overview({ plan }: { plan: SocioPlan }) {
   const dim = useAppStore((s) => s.socioDimension);
   const setSocio = useAppStore((s) => s.setSocio);
   const name = useStudentName();
@@ -274,7 +277,7 @@ const CELL: Record<string, string> = {
   neg: 'bg-red-200 text-red-900 hover:bg-red-300',
 };
 
-function Matrix({ plan }: { plan: Plan }) {
+function Matrix({ plan }: { plan: SocioPlan }) {
   const dim = useAppStore((s) => s.socioDimension);
   const setSocio = useAppStore((s) => s.setSocio);
   const selectedId = useAppStore((s) => s.socioStudentId);
@@ -282,11 +285,19 @@ function Matrix({ plan }: { plan: Plan }) {
   const students = useMemo(() => [...plan.students].sort((a, b) => a.name.localeCompare(b.name, 'nl')), [plan.students]);
   const an = useMemo(() => analyzeSociogram(plan, dim), [plan, dim]);
   const verb = dim === 'work' ? 'samenwerken' : 'spelen';
+  const readOnly = useAppStore((s) => s.socioRoundId !== null);
 
   return (
     <div className="space-y-2">
       <p className="text-[13px] text-slate-600">
-        Rij = wie kiest, kolom = wie gekozen wordt. Klik op een vakje: <strong>+</strong> graag, nog eens <strong>−</strong> liever niet, nog eens leeg.
+        Rij = wie kiest, kolom = wie gekozen wordt.{' '}
+        {readOnly ? (
+          'Dit is een eerdere afname en kan niet worden gewijzigd.'
+        ) : (
+          <>
+            Klik op een vakje: <strong>+</strong> graag, nog eens <strong>−</strong> liever niet, nog eens leeg.
+          </>
+        )}
       </p>
       <div className="scroll-thin max-h-[calc(100vh-220px)] overflow-auto rounded-xl border border-slate-200 bg-white">
         <table className="border-collapse text-[12px]">
@@ -320,7 +331,8 @@ function Matrix({ plan }: { plan: Plan }) {
                       <td key={col.id} className="h-7 w-7 border-l border-t border-slate-100 p-0">
                         <button
                           type="button"
-                          className={`h-7 w-7 font-bold ${CELL[state]}`}
+                          disabled={readOnly}
+                          className={`h-7 w-7 font-bold disabled:cursor-default ${CELL[state]}`}
                           aria-label={`${row.name} over ${col.name}: ${state === 'pos' ? 'graag' : state === 'neg' ? 'liever niet' : 'geen keuze'} ${verb}`}
                           onClick={() => update((d) => setChoice(d as Plan, row.id, col.id, dim, nextChoice(state)), { coalesceKey: `socio:${row.id}` })}
                         >
@@ -401,11 +413,38 @@ export function SocioViewBar() {
   );
 }
 
+function RoundSelect({ plan }: { plan: Plan }) {
+  const roundId = useAppStore((s) => s.socioRoundId);
+  const setSocio = useAppStore((s) => s.setSocio);
+  if (plan.sociogram.archive.length === 0) return null;
+  return (
+    <label className="flex items-center gap-2 text-sm text-slate-700">
+      Afname
+      <select
+        value={roundId ?? ''}
+        onChange={(e) => setSocio({ socioRoundId: e.target.value || null })}
+        className="rounded-lg border border-slate-300 bg-white px-2 py-1 text-sm"
+      >
+        <option value="">{currentRoundName(plan.sociogram)} (huidig)</option>
+        {plan.sociogram.archive.map((r) => (
+          <option key={r.id} value={r.id}>
+            {r.name}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+}
+
 export function SociogramWorkspace() {
-  const plan = useAppStore((s) => activePlan(s));
+  const fullPlan = useAppStore((s) => activePlan(s));
   const view = useAppStore((s) => s.socioView);
   const revealed = useAppStore((s) => s.socioRevealed);
   const dim = useAppStore((s) => s.socioDimension);
+  const roundId = useAppStore((s) => s.socioRoundId);
+  const setSocio = useAppStore((s) => s.setSocio);
+  const plan = useMemo(() => roundView(fullPlan, roundId), [fullPlan, roundId]);
+  const archived = roundId !== null && plan !== fullPlan;
   const respondents = plan.students.filter((s) => plan.sociogram.responses[s.id]).length;
   return (
     <div className="scroll-thin h-full overflow-y-auto bg-[#eef1f5] p-4">
@@ -417,13 +456,27 @@ export function SociogramWorkspace() {
         <div className="mx-auto max-w-6xl space-y-3">
           <div className="flex flex-wrap items-baseline justify-between gap-2">
             <h2 className="text-lg font-semibold text-slate-900">
-              Sociogram – {dim === 'work' ? 'samenwerken' : 'samen spelen'}
+              {currentRoundName(plan.sociogram)} – {dim === 'work' ? 'samenwerken' : 'samen spelen'}
             </h2>
+            <RoundSelect plan={fullPlan} />
             <span className="text-sm text-slate-600">
               {respondents} van {plan.students.length} formulieren ingevuld
               {plan.sociogram.date && ` · afgenomen op ${new Date(plan.sociogram.date).toLocaleDateString('nl-NL', { day: 'numeric', month: 'long', year: 'numeric' })}`}
             </span>
           </div>
+          {archived && (
+            <Notice tone="amber" icon={<History size={15} />}>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span>
+                  Je bekijkt een <strong>eerdere afname</strong> ({currentRoundName(plan.sociogram)}). Deze kun je alleen bekijken; nieuwe antwoorden en regels
+                  horen bij de huidige afname.
+                </span>
+                <button type="button" className="font-semibold underline" onClick={() => setSocio({ socioRoundId: null })}>
+                  Terug naar huidige afname
+                </button>
+              </div>
+            </Notice>
+          )}
           {view === 'matrix' ? <Matrix plan={plan} /> : <Overview plan={plan} />}
         </div>
       )}

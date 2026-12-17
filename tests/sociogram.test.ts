@@ -4,7 +4,8 @@ import type { Plan } from '../src/models/types';
 import { addStudent, removeStudent } from '../src/services/plan/planOps';
 import { createEmptyPlan } from '../src/services/plan/planFactory';
 import { analyzeSociogram, classify } from '../src/services/sociogram/analysis';
-import { choiceOf, nextChoice, setChoice, setFilledIn } from '../src/services/sociogram/sociogramOps';
+import { choiceOf, deleteRound, nextChoice, roundView, setChoice, setFilledIn, startNewRound } from '../src/services/sociogram/sociogramOps';
+import { parseImport, serializePlans } from '../src/services/storage/storage';
 import { buildSuggestions, kindsForGoal } from '../src/services/sociogram/suggestions';
 import { validatePlan } from '../src/validation/planValidation';
 import { sid } from './helpers';
@@ -78,7 +79,7 @@ describe('sociogram invoeren', () => {
     const raw = JSON.parse(JSON.stringify(createEmptyPlan('t')));
     delete raw.sociogram;
     const v = validatePlan(raw);
-    expect(v.ok && v.value.sociogram).toEqual({ responses: {}, goals: { work: 'none', play: 'none' } });
+    expect(v.ok && v.value.sociogram).toEqual({ responses: {}, goals: { work: 'none', play: 'none' }, archive: [] });
   });
 });
 
@@ -174,5 +175,79 @@ describe('regelvoorstellen', () => {
     plan.rules.push({ id: 'r1', type: 'sameGroup', studentA: finn, studentB: noah, priority: 'soft', strength: 2, enabled: true, createdAt: 0 });
     const s = buildSuggestions(plan, 'work', 'none').find((x) => x.kind === 'mutualNegApart' && [x.a, x.b].includes(noah))!;
     expect(s.conflictsWith?.id).toBe('r1');
+  });
+});
+
+describe('meerdere afnames', () => {
+  const demoWithSocioRule = () => {
+    const plan = demo();
+    plan.rules.push({ id: 'soc1', type: 'notSameGroup', studentA: sid(plan, 'Noah'), studentB: sid(plan, 'Finn'), priority: 'soft', strength: 2, enabled: true, createdAt: 0, source: 'sociogram' });
+    return plan;
+  };
+
+  it('een nieuwe afname bewaart de oude en begint met lege formulieren', () => {
+    const plan = demoWithSocioRule();
+    plan.sociogram.name = 'Periode 1';
+    plan.sociogram.goals = { work: 'reinforce', play: 'none' };
+    const oldResponses = JSON.parse(JSON.stringify(plan.sociogram.responses));
+    const rulesBefore = plan.rules.length;
+    const removed = startNewRound(plan, { name: 'Periode 2', date: '2026-12-17', removeSociogramRules: false });
+    expect(removed).toBe(0);
+    expect(plan.rules).toHaveLength(rulesBefore);
+    expect(plan.sociogram.responses).toEqual({});
+    expect(plan.sociogram.name).toBe('Periode 2');
+    expect(plan.sociogram.date).toBe('2026-12-17');
+    expect(plan.sociogram.goals).toEqual({ work: 'reinforce', play: 'none' });
+    expect(plan.sociogram.archive).toHaveLength(1);
+    expect(plan.sociogram.archive[0]).toMatchObject({ name: 'Periode 1', date: '2026-10-01', responses: oldResponses });
+    expect(plan.students).toHaveLength(24);
+  });
+
+  it('verwijdert op verzoek alleen de regels uit het sociogram', () => {
+    const plan = demoWithSocioRule();
+    const manual = plan.rules.filter((r) => r.source !== 'sociogram').length;
+    const removed = startNewRound(plan, { name: 'Periode 2', removeSociogramRules: true });
+    expect(removed).toBe(1);
+    expect(plan.rules).toHaveLength(manual);
+    expect(plan.rules.some((r) => r.source === 'sociogram')).toBe(false);
+  });
+
+  it('een lege afname komt niet in het archief', () => {
+    const plan = createEmptyPlan('t');
+    addStudent(plan, 'A');
+    startNewRound(plan, { name: 'Periode 2', removeSociogramRules: false });
+    expect(plan.sociogram.archive).toHaveLength(0);
+  });
+
+  it('een eerdere afname kan worden bekeken met dezelfde analyse', () => {
+    const plan = demo();
+    const before = analyzeSociogram(plan, 'work');
+    startNewRound(plan, { name: 'Periode 2', removeSociogramRules: false });
+    expect(analyzeSociogram(plan, 'work').respondents).toBe(0);
+    const old = analyzeSociogram(roundView(plan, plan.sociogram.archive[0].id), 'work');
+    expect(old.respondents).toBe(before.respondents);
+    expect(old.mutualNeg).toEqual(before.mutualNeg);
+    expect(roundView(plan, null)).toBe(plan);
+  });
+
+  it('afnames verwijderen en leerlingen verwijderen werkt ook in het archief', () => {
+    const plan = demo();
+    startNewRound(plan, { name: 'Periode 2', removeSociogramRules: false });
+    const jayden = sid(plan, 'Jayden');
+    removeStudent(plan, jayden);
+    const round = plan.sociogram.archive[0];
+    expect(round.responses[jayden]).toBeUndefined();
+    for (const r of Object.values(round.responses)) expect([...r.workPos, ...r.workNeg, ...r.playPos, ...r.playNeg]).not.toContain(jayden);
+    deleteRound(plan, round.id);
+    expect(plan.sociogram.archive).toHaveLength(0);
+  });
+
+  it('het archief gaat mee in de JSON-back-up', () => {
+    const plan = demo();
+    startNewRound(plan, { name: 'Periode 2', date: '2026-12-17', removeSociogramRules: false });
+    setChoice(plan, sid(plan, 'Emma'), sid(plan, 'Noah'), 'work', 'pos');
+    const r = parseImport(serializePlans([plan]));
+    expect(r.ok).toBe(true);
+    if (r.ok) expect(r.plans[0].sociogram).toEqual(plan.sociogram);
   });
 });

@@ -89,6 +89,8 @@ export interface AppState {
   socioView: SocioView;
   socioDimension: SocioDimension;
   socioStudentId: ID | null;
+  /** Bekeken afname in het overzicht: null = de huidige, anders een eerdere afname (alleen lezen). */
+  socioRoundId: ID | null;
   highlightRuleIds: ID[];
 
   generating: boolean;
@@ -108,7 +110,7 @@ export interface AppState {
   undo: () => void;
   redo: () => void;
   setTab: (tab: TabId) => void;
-  setSocio: (patch: Partial<Pick<AppState, 'socioRevealed' | 'socioView' | 'socioDimension' | 'socioStudentId'>>) => void;
+  setSocio: (patch: Partial<Pick<AppState, 'socioRevealed' | 'socioView' | 'socioDimension' | 'socioStudentId' | 'socioRoundId'>>) => void;
   setSelection: (ids: ID[]) => void;
   selectStudent: (id: ID | null) => void;
   selectSeat: (id: ID | null) => void;
@@ -162,6 +164,7 @@ function resetPlanUi() {
     highlightRuleIds: [] as ID[],
     socioRevealed: false,
     socioStudentId: null,
+    socioRoundId: null,
   };
 }
 

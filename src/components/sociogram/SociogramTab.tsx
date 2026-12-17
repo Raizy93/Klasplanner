@@ -1,4 +1,4 @@
-import { ChevronLeft, ChevronRight, Info, Trash2 } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Trash2 } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import type { ID, Plan, SocioDimension, SocioGoal, Strength } from '../../models/types';
 import { addRule, removeRule } from '../../services/plan/planOps';
@@ -16,8 +16,9 @@ import { buildSuggestions, KIND_META, kindsForGoal, suggestionNote, type Suggest
 import { activePlan, useAppStore } from '../../store/appStore';
 import { Button, IconButton } from '../ui/Button';
 import { ConfirmDialog } from '../ui/Dialog';
-import { Card, Checkbox, Field, Notice, Select, TextInput } from '../ui/primitives';
-import { Down, HideButton, PrivacyGate, Up, useStudentName } from './shared';
+import { Card, Checkbox, Field, Notice, Select } from '../ui/primitives';
+import { Down, PrivacyGate, Up, useStudentName } from './shared';
+import { RoundsCard } from './RoundsCard';
 
 const CHIP: Record<ChoiceState, string> = {
   none: 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50',
@@ -330,33 +331,11 @@ function SuggestionsCard({ plan }: { plan: Plan }) {
 export function SociogramTab() {
   const plan = useAppStore((s) => activePlan(s));
   const revealed = useAppStore((s) => s.socioRevealed);
-  const update = useAppStore((s) => s.update);
   if (!revealed) return <PrivacyGate compact />;
-  const filled = plan.students.filter((s) => plan.sociogram.responses[s.id]).length;
 
   return (
     <div className="space-y-3">
-      <Card title="Afname" actions={<HideButton />}>
-        <div className="flex items-end gap-3">
-          <div className="flex-1">
-            <Field label="Afnamedatum" htmlFor="socio-date">
-              <TextInput
-                id="socio-date"
-                type="date"
-                value={plan.sociogram.date ?? ''}
-                onChange={(e) => update((d) => void (d.sociogram.date = e.target.value || undefined))}
-              />
-            </Field>
-          </div>
-          <div className="pb-2 text-sm text-slate-700">
-            <strong>{filled}</strong> van {plan.students.length} ingevuld
-          </div>
-        </div>
-        <p className="mt-2 flex gap-1.5 text-xs text-slate-500">
-          <Info size={14} className="mt-px shrink-0" />
-          Het overzicht en de snelle matrixinvoer staan rechts. De gegevens komen nooit in de PNG- of PDF-export van de plattegrond.
-        </p>
-      </Card>
+      <RoundsCard plan={plan} />
       <InputCard plan={plan} />
       <SuggestionsCard plan={plan} />
     </div>
